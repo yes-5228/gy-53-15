@@ -67,6 +67,13 @@ def init_db():
                 invoice_no TEXT NOT NULL UNIQUE,
                 status TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS billing_rules (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                free_minutes INTEGER NOT NULL,
+                hourly_rate REAL NOT NULL,
+                daily_cap REAL NOT NULL
+            );
             """
         )
 
@@ -87,4 +94,13 @@ def init_db():
                     ("C-002", "C区", "free", None),
                     ("C-003", "C区", "free", None),
                 ],
+            )
+
+        existing_rules = conn.execute("SELECT COUNT(*) AS count FROM billing_rules").fetchone()["count"]
+        if existing_rules == 0:
+            conn.execute(
+                """
+                INSERT INTO billing_rules (id, free_minutes, hourly_rate, daily_cap)
+                VALUES (1, 15, 8, 80)
+                """
             )

@@ -12,4 +12,6 @@ export const parkingApi = {
   exit: (id, payload) => http.post(`/parking/exit/${id}`, payload),
   getInvoices: () => http.get("/invoices"),
   createInvoice: (payload) => http.post("/invoices", payload),
+  getBillingRules: () => http.get("/billing/rules"),
+  updateBillingRules: (payload) => http.put("/billing/rules", payload),
 };

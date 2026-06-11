@@ -267,7 +267,7 @@ select {
 .billing-grid {
   display: grid;
   gap: 18px;
-  grid-template-columns: repeat(2, minmax(260px, 1fr));
+  grid-template-columns: repeat(3, minmax(260px, 1fr));
 }
 
 .table-section {
@@ -317,6 +317,12 @@ th {
 
 .muted {
   opacity: 0.6;
+}
+
+@media (max-width: 1100px) {
+  .billing-grid {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
+  }
 }
 
 @media (max-width: 860px) {

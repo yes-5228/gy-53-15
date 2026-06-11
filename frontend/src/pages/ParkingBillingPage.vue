@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { parkingApi } from "../api/parking";
 import StatusBadge from "../components/StatusBadge.vue";
 
@@ -15,16 +15,37 @@ const calcForm = reactive({
   entry_time: new Date(Date.now() - 90 * 60 * 1000).toISOString().slice(0, 16),
   exit_time: new Date().toISOString().slice(0, 16),
 });
+const billingRules = reactive({
+  free_minutes: 15,
+  hourly_rate: 8,
+  daily_cap: 80,
+});
+const rulesDirty = ref(false);
+const rulesSaving = ref(false);
+const calcMessage = ref("");
 
 const freeSpaces = computed(() => spaces.value.filter((space) => ["free", "reserved"].includes(space.status)));
 const parkingOrders = computed(() => orders.value.filter((order) => order.status === "parking"));
 
 async function loadData() {
-  const [spaceData, orderData] = await Promise.all([parkingApi.getSpaces(), parkingApi.getOrders()]);
+  const [spaceData, orderData, rulesData] = await Promise.all([
+    parkingApi.getSpaces(),
+    parkingApi.getOrders(),
+    parkingApi.getBillingRules(),
+  ]);
   spaces.value = spaceData.items;
   orders.value = orderData.items;
   if (!entryForm.space_code && freeSpaces.value[0]) entryForm.space_code = freeSpaces.value[0].code;
+  Object.assign(billingRules, rulesData);
+  rulesDirty.value = false;
 }
+
+watch(
+  () => [billingRules.free_minutes, billingRules.hourly_rate, billingRules.daily_cap],
+  () => {
+    rulesDirty.value = true;
+  }
+);
 
 async function createEntry() {
   message.value = "";
@@ -39,7 +60,39 @@ async function createEntry() {
 }
 
 async function calculate() {
-  quote.value = await parkingApi.calculate(calcForm);
+  calcMessage.value = "";
+  quote.value = null;
+  try {
+    const payload = {
+      entry_time: calcForm.entry_time,
+      exit_time: calcForm.exit_time,
+      free_minutes: billingRules.free_minutes,
+      hourly_rate: billingRules.hourly_rate,
+      daily_cap: billingRules.daily_cap,
+    };
+    quote.value = await parkingApi.calculate(payload);
+  } catch (err) {
+    calcMessage.value = err.message;
+  }
+}
+
+async function saveBillingRules() {
+  rulesSaving.value = true;
+  calcMessage.value = "";
+  try {
+    const result = await parkingApi.updateBillingRules({
+      free_minutes: Number(billingRules.free_minutes),
+      hourly_rate: Number(billingRules.hourly_rate),
+      daily_cap: Number(billingRules.daily_cap),
+    });
+    Object.assign(billingRules, result);
+    rulesDirty.value = false;
+    calcMessage.value = "计费规则已保存";
+  } catch (err) {
+    calcMessage.value = err.message;
+  } finally {
+    rulesSaving.value = false;
+  }
 }
 
 async function closeOrder(order) {
@@ -79,7 +132,31 @@ onMounted(loadData);
         <label>入场时间<input v-model="calcForm.entry_time" type="datetime-local" required /></label>
         <label>离场时间<input v-model="calcForm.exit_time" type="datetime-local" required /></label>
         <button class="secondary-button" type="submit">计算费用</button>
-        <p v-if="quote" class="quote-text">停车 {{ quote.duration_hours }} 小时，应收 ¥{{ quote.amount }}</p>
+        <p v-if="quote" class="quote-text">
+          停车 {{ quote.duration_hours }} 小时，应收 ¥{{ quote.amount }}
+          <span class="muted">（免费 {{ quote.free_minutes }} 分钟，单价 ¥{{ quote.rate }}/小时，封顶 ¥{{ quote.daily_cap }}/天）</span>
+        </p>
+        <p v-if="calcMessage" class="hint-text">{{ calcMessage }}</p>
+      </form>
+
+      <form class="form-panel" @submit.prevent="saveBillingRules">
+        <h3>计费规则</h3>
+        <label>
+          免费时长（分钟）
+          <input v-model.number="billingRules.free_minutes" type="number" min="0" step="1" required />
+        </label>
+        <label>
+          小时单价（元）
+          <input v-model.number="billingRules.hourly_rate" type="number" min="0" step="0.5" required />
+        </label>
+        <label>
+          每日封顶（元）
+          <input v-model.number="billingRules.daily_cap" type="number" min="0" step="1" required />
+        </label>
+        <button class="primary-button" type="submit" :disabled="rulesSaving">
+          {{ rulesSaving ? "保存中..." : (rulesDirty ? "保存规则" : "规则已保存") }}
+        </button>
+        <p class="hint-text" v-if="rulesDirty">提示：修改规则后点击「计算费用」立即按新规则试算，无需先保存。</p>
       </form>
     </div>
 

@@ -56,7 +56,30 @@ def calculate():
     data = request.get_json() or {}
     if not data.get("entry_time") or not data.get("exit_time"):
         return {"message": "入场时间和离场时间不能为空"}, 400
-    return calculate_fee(data["entry_time"], data["exit_time"])
+
+    rules = None
+    free_minutes = data.get("free_minutes")
+    hourly_rate = data.get("hourly_rate")
+    daily_cap = data.get("daily_cap")
+    if free_minutes is not None or hourly_rate is not None or daily_cap is not None:
+        rules = {}
+        if free_minutes is not None:
+            try:
+                rules["free_minutes"] = int(free_minutes)
+            except (TypeError, ValueError):
+                return {"message": "免费时长格式不正确"}, 400
+        if hourly_rate is not None:
+            try:
+                rules["hourly_rate"] = float(hourly_rate)
+            except (TypeError, ValueError):
+                return {"message": "小时单价格式不正确"}, 400
+        if daily_cap is not None:
+            try:
+                rules["daily_cap"] = float(daily_cap)
+            except (TypeError, ValueError):
+                return {"message": "日封顶价格式不正确"}, 400
+
+    return calculate_fee(data["entry_time"], data["exit_time"], rules)
 
 
 @parking_bp.post("/exit/<int:order_id>")
